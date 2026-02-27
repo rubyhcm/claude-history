@@ -1,0 +1,1511 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Claude Code History Viewer</title>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            background: #000;
+            min-height: 100vh;
+            padding: 20px;
+            overflow-x: hidden;
+        }
+
+        /* Animated Stars Background */
+        .stars {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: -1;
+        }
+
+        .star {
+            position: absolute;
+            background: white;
+            border-radius: 50%;
+            animation: twinkle var(--duration) ease-in-out infinite;
+        }
+
+        @keyframes twinkle {
+            0%, 100% { opacity: 0.2; transform: scale(0.5); }
+            50% { opacity: 1; transform: scale(1); }
+        }
+
+        .galaxy-gradient {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(circle at 50% 50%, rgba(102, 126, 234, 0.15) 0%, rgba(118, 75, 162, 0.1) 50%, transparent 100%);
+            z-index: -2;
+        }
+
+        #app {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+
+        .header {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            margin-bottom: 20px;
+        }
+
+        h1 {
+            color: #667eea;
+            margin-bottom: 10px;
+            font-size: 32px;
+        }
+
+        .subtitle {
+            color: #666;
+            font-size: 14px;
+        }
+
+        .loading-section {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            padding: 40px;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        .spinner {
+            border: 4px solid #f3f3f3;
+            border-top: 4px solid #667eea;
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            animation: spin 1s linear infinite;
+            margin: 20px auto;
+        }
+
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .error-message {
+            background: rgba(255, 238, 238, 0.95);
+            backdrop-filter: blur(10px);
+            color: #c33;
+            padding: 20px;
+            border-radius: 8px;
+            border-left: 4px solid #c33;
+        }
+
+        .stats {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            margin-bottom: 20px;
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+        }
+
+        .stat-card {
+            text-align: center;
+            padding: 15px;
+            background: linear-gradient(135deg, rgba(102, 126, 234, 0.1) 0%, rgba(118, 75, 162, 0.1) 100%);
+            border-radius: 8px;
+        }
+
+        .stat-value {
+            font-size: 32px;
+            font-weight: bold;
+            color: #667eea;
+        }
+
+        .stat-label {
+            color: #666;
+            font-size: 14px;
+            margin-top: 5px;
+        }
+
+        .controls {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            margin-bottom: 20px;
+        }
+
+        .search-box {
+            width: 100%;
+            padding: 12px 20px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 16px;
+            transition: border-color 0.3s;
+        }
+
+        .search-box:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .filters {
+            display: flex;
+            gap: 10px;
+            margin-top: 15px;
+            flex-wrap: wrap;
+        }
+
+        .filter-btn {
+            padding: 8px 16px;
+            border: 2px solid #667eea;
+            background: white;
+            color: #667eea;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.3s;
+            font-weight: 600;
+        }
+
+        .filter-btn:hover {
+            background: #667eea;
+            color: white;
+        }
+
+        .filter-btn.active {
+            background: #667eea;
+            color: white;
+        }
+
+        .history-container {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            padding: 20px;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+        }
+
+        .history-item {
+            padding: 20px;
+            border-left: 4px solid #667eea;
+            background: rgba(255, 255, 255, 0.8);
+            backdrop-filter: blur(5px);
+            margin-bottom: 15px;
+            border-radius: 8px;
+            transition: all 0.3s ease;
+        }
+
+        .history-item:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 10px 25px rgba(102, 126, 234, 0.3);
+            border-left-color: #764ba2;
+            background: linear-gradient(135deg, #e8f4ff 0%, #d0e4ff 100%);
+        }
+
+        .history-time {
+            color: #667eea;
+            font-weight: 600;
+            font-size: 14px;
+            margin-bottom: 8px;
+        }
+
+        .history-message {
+            color: #333;
+            font-family: 'Monaco', 'Menlo', monospace;
+            white-space: pre-wrap;
+            word-break: break-word;
+            font-size: 14px;
+        }
+
+        .history-meta {
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 1px solid #e0e0e0;
+            font-size: 12px;
+            color: #999;
+        }
+
+        .meta-item {
+            display: inline-block;
+            margin-right: 15px;
+        }
+
+        .resume-btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 6px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 11px;
+            font-weight: 600;
+            transition: transform 0.2s;
+            margin-top: 8px;
+        }
+
+        .resume-btn:hover {
+            transform: translateY(-1px);
+        }
+
+        .session-context {
+            background: #e8f4f8;
+            border-left: 4px solid #667eea;
+            padding: 12px 15px;
+            margin-bottom: 15px;
+            border-radius: 4px;
+            font-size: 13px;
+        }
+
+        .session-context-title {
+            font-weight: 600;
+            color: #667eea;
+            margin-bottom: 5px;
+        }
+
+        .session-context-info {
+            color: #555;
+        }
+
+        .session-context-close {
+            float: right;
+            background: transparent;
+            border: none;
+            color: #667eea;
+            cursor: pointer;
+            font-size: 18px;
+            font-weight: bold;
+            padding: 0;
+            width: 20px;
+            height: 20px;
+            line-height: 1;
+        }
+
+        .no-data {
+            text-align: center;
+            padding: 60px 20px;
+            color: #999;
+        }
+
+        .pagination {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            margin-top: 20px;
+        }
+
+        .page-btn {
+            padding: 8px 16px;
+            border: 2px solid #667eea;
+            background: white;
+            color: #667eea;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.3s;
+        }
+
+        .page-btn:hover:not(:disabled) {
+            background: #667eea;
+            color: white;
+        }
+
+        .page-btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .page-btn.active {
+            background: #667eea;
+            color: white;
+        }
+
+        /* Terminal Styles */
+        .terminal-section {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            margin-bottom: 20px;
+            overflow: hidden;
+        }
+
+        .terminal-header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 15px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .terminal-title {
+            font-weight: 600;
+            font-size: 16px;
+        }
+
+        .terminal-clear-btn {
+            background: rgba(255, 255, 255, 0.2);
+            border: none;
+            color: white;
+            padding: 6px 12px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 12px;
+            font-weight: 600;
+            transition: background 0.3s;
+        }
+
+        .terminal-clear-btn:hover {
+            background: rgba(255, 255, 255, 0.3);
+        }
+
+        .terminal-output {
+            background: #1e1e1e;
+            color: #d4d4d4;
+            font-family: 'Monaco', 'Menlo', 'Courier New', monospace;
+            font-size: 14px;
+            padding: 20px;
+            height: 400px;
+            overflow-y: auto;
+            white-space: pre-wrap;
+            word-break: break-word;
+        }
+
+        .terminal-output::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        .terminal-output::-webkit-scrollbar-track {
+            background: #2d2d2d;
+        }
+
+        .terminal-output::-webkit-scrollbar-thumb {
+            background: #667eea;
+            border-radius: 4px;
+        }
+
+        .terminal-line {
+            margin-bottom: 10px;
+        }
+
+        .terminal-prompt {
+            color: #4ec9b0;
+        }
+
+        .terminal-command {
+            color: #dcdcaa;
+        }
+
+        .terminal-response {
+            color: #ce9178;
+            margin-top: 5px;
+        }
+
+        .terminal-error {
+            color: #f48771;
+        }
+
+        .terminal-input-container {
+            background: #2d2d2d;
+            padding: 15px 20px;
+            display: flex;
+            gap: 10px;
+            border-top: 1px solid #444;
+        }
+
+        .terminal-input {
+            flex: 1;
+            background: #1e1e1e;
+            border: 2px solid #444;
+            color: #d4d4d4;
+            padding: 12px 15px;
+            border-radius: 6px;
+            font-family: 'Monaco', 'Menlo', 'Courier New', monospace;
+            font-size: 14px;
+            transition: border-color 0.3s;
+        }
+
+        .terminal-input:focus {
+            outline: none;
+            border-color: #667eea;
+        }
+
+        .terminal-send-btn {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 12px 24px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: transform 0.2s;
+        }
+
+        .terminal-send-btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+        }
+
+        .terminal-send-btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .tab-buttons {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+
+        .tab-btn {
+            flex: 1;
+            padding: 15px;
+            background: white;
+            border: 2px solid #667eea;
+            color: #667eea;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: all 0.3s;
+        }
+
+        .tab-btn:hover {
+            background: #667eea;
+            color: white;
+        }
+
+        .tab-btn.active {
+            background: #667eea;
+            color: white;
+        }
+
+        /* README Styles */
+        .readme-section {
+            background: rgba(255, 255, 255, 0.95);
+            backdrop-filter: blur(10px);
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2);
+            margin-top: 20px;
+            overflow: hidden;
+        }
+
+        .readme-header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 15px 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+
+        .readme-title {
+            font-weight: 600;
+            font-size: 16px;
+        }
+
+        .readme-toggle {
+            background: rgba(255, 255, 255, 0.2);
+            border: none;
+            color: white;
+            padding: 8px 16px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: background 0.3s;
+        }
+
+        .readme-toggle:hover {
+            background: rgba(255, 255, 255, 0.3);
+        }
+
+        .readme-content {
+            padding: 30px;
+            max-height: 600px;
+            overflow-y: auto;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+            line-height: 1.6;
+            color: #333;
+        }
+
+        .readme-content::-webkit-scrollbar {
+            width: 8px;
+        }
+
+        .readme-content::-webkit-scrollbar-track {
+            background: #f1f1f1;
+        }
+
+        .readme-content::-webkit-scrollbar-thumb {
+            background: #667eea;
+            border-radius: 4px;
+        }
+
+        .readme-content h1 {
+            color: #667eea;
+            font-size: 28px;
+            margin-bottom: 15px;
+            border-bottom: 2px solid #e0e0e0;
+            padding-bottom: 10px;
+        }
+
+        .readme-content h2 {
+            color: #764ba2;
+            font-size: 22px;
+            margin-top: 30px;
+            margin-bottom: 15px;
+        }
+
+        .readme-content h3 {
+            color: #667eea;
+            font-size: 18px;
+            margin-top: 20px;
+            margin-bottom: 10px;
+        }
+
+        .readme-content h4 {
+            color: #555;
+            font-size: 16px;
+            margin-top: 15px;
+            margin-bottom: 8px;
+        }
+
+        .readme-content p {
+            margin-bottom: 15px;
+        }
+
+        .readme-content code {
+            background: #f5f5f5;
+            padding: 2px 6px;
+            border-radius: 3px;
+            font-family: 'Monaco', 'Menlo', 'Courier New', monospace;
+            font-size: 13px;
+            color: #d63384;
+        }
+
+        .readme-content pre {
+            background: #2d2d2d;
+            color: #f8f8f2;
+            padding: 15px;
+            border-radius: 6px;
+            overflow-x: auto;
+            margin-bottom: 15px;
+        }
+
+        .readme-content pre code {
+            background: transparent;
+            padding: 0;
+            color: #f8f8f2;
+        }
+
+        .readme-content ul, .readme-content ol {
+            margin-left: 25px;
+            margin-bottom: 15px;
+        }
+
+        .readme-content li {
+            margin-bottom: 8px;
+        }
+
+        .readme-content table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-bottom: 20px;
+        }
+
+        .readme-content table th,
+        .readme-content table td {
+            border: 1px solid #ddd;
+            padding: 12px;
+            text-align: left;
+        }
+
+        .readme-content table th {
+            background: linear-gradient(135deg, #667eea15 0%, #764ba215 100%);
+            font-weight: 600;
+            color: #667eea;
+        }
+
+        .readme-content table tr:nth-child(even) {
+            background: #f9f9f9;
+        }
+
+        .readme-content blockquote {
+            border-left: 4px solid #667eea;
+            padding-left: 20px;
+            margin-left: 0;
+            color: #666;
+            font-style: italic;
+        }
+
+        .readme-content hr {
+            border: none;
+            border-top: 2px solid #e0e0e0;
+            margin: 30px 0;
+        }
+
+        .readme-content a {
+            color: #667eea;
+            text-decoration: none;
+        }
+
+        .readme-content a:hover {
+            text-decoration: underline;
+        }
+
+        .readme-collapsed {
+            display: none;
+        }
+
+        @keyframes slideIn {
+            from {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+            to {
+                transform: translateX(0);
+                opacity: 1;
+            }
+        }
+
+        @keyframes slideOut {
+            from {
+                transform: translateX(0);
+                opacity: 1;
+            }
+            to {
+                transform: translateX(100%);
+                opacity: 0;
+            }
+        }
+
+        .conversation-modal {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.7);
+            z-index: 1000;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .conversation-content {
+            background: white;
+            width: 80%;
+            max-width: 800px;
+            max-height: 80vh;
+            border-radius: 12px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .conversation-header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+
+        .conversation-title {
+            font-size: 18px;
+            font-weight: 600;
+        }
+
+        .conversation-meta {
+            font-size: 12px;
+            opacity: 0.9;
+            margin-top: 5px;
+        }
+
+        .close-btn {
+            background: rgba(255, 255, 255, 0.3);
+            border: none;
+            color: white;
+            padding: 8px 16px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: background 0.3s;
+        }
+
+        .close-btn:hover {
+            background: rgba(255, 255, 255, 0.4);
+        }
+
+        .conversation-body {
+            padding: 20px;
+            overflow-y: auto;
+            max-height: 60vh;
+        }
+
+        .conversation-item {
+            padding: 15px;
+            border-left: 3px solid #667eea;
+            background: #f9f9f9;
+            margin-bottom: 15px;
+            border-radius: 4px;
+        }
+
+        .conversation-time {
+            color: #667eea;
+            font-size: 12px;
+            margin-bottom: 8px;
+        }
+
+        .conversation-msg {
+            color: #333;
+            font-family: 'Monaco', 'Menlo', monospace;
+            white-space: pre-wrap;
+            word-break: break-word;
+            font-size: 14px;
+        }
+    </style>
+</head>
+<body>
+    <div class="galaxy-gradient"></div>
+    <div class="stars" id="stars"></div>
+    <div id="app">
+        <div class="header">
+            <h1>Claude Code History Viewer & Terminal</h1>
+            <div class="subtitle">Visualize your Claude Code conversation history and interact with Claude Code</div>
+        </div>
+
+        <div class="tab-buttons">
+            <button class="tab-btn" :class="{ active: activeTab === 'terminal' }" @click="activeTab = 'terminal'">
+                Terminal
+            </button>
+            <button class="tab-btn" :class="{ active: activeTab === 'history' }" @click="activeTab = 'history'">
+                History
+            </button>
+        </div>
+
+        <!-- Terminal Tab -->
+        <div v-if="activeTab === 'terminal'" class="terminal-section">
+            <div class="terminal-header">
+                <span class="terminal-title">🖥️ Claude Code Terminal</span>
+                <button class="terminal-clear-btn" @click="clearTerminal">🗑️ Clear</button>
+            </div>
+            <div class="terminal-output" ref="terminalOutput">
+                <div v-if="terminalHistory.length === 0" style="color: #888;">
+                    Welcome to Claude Code Terminal!<br>
+                    Type your commands below (e.g., "chat", "help", etc.)<br>
+                    <br>
+                    Note: This terminal executes commands on your system. Use with caution.<br>
+                </div>
+                <div v-for="(entry, index) in terminalHistory" :key="index" class="terminal-line">
+                    <div class="terminal-prompt">$ <span class="terminal-command">{{ entry.command }}</span></div>
+                    <div v-if="entry.loading" class="terminal-response">Executing...</div>
+                    <div v-else-if="entry.error" class="terminal-error">{{ entry.output }}</div>
+                    <div v-else class="terminal-response">{{ entry.output }}</div>
+                </div>
+            </div>
+            <div v-if="resumedSession" class="session-context" style="margin: 15px 20px 0 20px;">
+                <button class="session-context-close" @click="clearResumedSession">×</button>
+                <div class="session-context-title">📋 Resuming Session</div>
+                <div class="session-context-info">
+                    Session ID: {{ resumedSession.sessionId }}<br>
+                    Project: {{ resumedSession.project }}<br>
+                    Last message: "{{ resumedSession.display.substring(0, 60) }}{{ resumedSession.display.length > 60 ? '...' : '' }}"<br>
+                    <br>
+                    💡 <strong>Session Mode Active:</strong> Just type your message below and press Enter. It will automatically be sent to this session.<br>
+                    For interactive chat, use your regular terminal: <code>claude --resume {{ resumedSession.sessionId }}</code>
+                </div>
+            </div>
+            <div class="terminal-input-container">
+                <input
+                    type="text"
+                    v-model="terminalCommand"
+                    @keyup.enter="executeSessionCommand"
+                    :placeholder="resumedSession ? 'Type your message to continue the conversation...' : 'Type your command here...'"
+                    class="terminal-input"
+                    :disabled="commandExecuting"
+                >
+                <button
+                    @click="executeSessionCommand"
+                    class="terminal-send-btn"
+                    :disabled="commandExecuting || !terminalCommand.trim()"
+                >
+                    {{ commandExecuting ? 'Executing...' : (resumedSession ? 'Send to Session' : 'Send') }}
+                </button>
+            </div>
+        </div>
+
+        <!-- README Section (under Terminal Tab) -->
+        <div v-if="activeTab === 'terminal'" class="readme-section">
+            <div class="readme-header">
+                <span class="readme-title">📖 Documentation & Usage Guide</span>
+                <button class="readme-toggle" @click="readmeCollapsed = !readmeCollapsed">
+                    {{ readmeCollapsed ? 'Show' : 'Hide' }}
+                </button>
+            </div>
+            <div class="readme-content" :class="{ 'readme-collapsed': readmeCollapsed }" v-html="readmeHtml">
+            </div>
+        </div>
+
+        <!-- History Tab -->
+        <div v-if="activeTab === 'history'">
+            <div v-if="loading" class="loading-section">
+                <h2 style="margin-bottom: 20px; color: #333;">Loading History...</h2>
+                <div class="spinner"></div>
+                <p style="color: #666;">Reading from ~/.claude/history.jsonl</p>
+            </div>
+
+            <div v-if="error" class="loading-section">
+                <div class="error-message">
+                    <h3 style="margin-bottom: 10px;">Error Loading History</h3>
+                    <p>{{ error }}</p>
+                    <p style="margin-top: 15px; font-size: 12px;">
+                        Make sure the server is running with: <code>python3 ~/server.py</code>
+                    </p>
+                </div>
+            </div>
+
+            <div v-if="historyData.length">
+            <div class="stats">
+                <div class="stat-card">
+                    <div class="stat-value">{{ historyData.length }}</div>
+                    <div class="stat-label">Total Messages</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value">{{ uniqueSessions }}</div>
+                    <div class="stat-label">Sessions</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value">{{ uniqueProjects }}</div>
+                    <div class="stat-label">Projects</div>
+                </div>
+                <div class="stat-card">
+                    <div class="stat-value">{{ dateRange }}</div>
+                    <div class="stat-label">Date Range</div>
+                </div>
+            </div>
+
+            <div class="controls">
+                <input
+                    type="text"
+                    v-model="searchQuery"
+                    placeholder="Search messages..."
+                    class="search-box"
+                >
+                <div class="filters">
+                    <button
+                        class="filter-btn"
+                        :class="{ active: sortOrder === 'desc' }"
+                        @click="sortOrder = 'desc'"
+                    >
+                        Newest First
+                    </button>
+                    <button
+                        class="filter-btn"
+                        :class="{ active: sortOrder === 'asc' }"
+                        @click="sortOrder = 'asc'"
+                    >
+                        Oldest First
+                    </button>
+                    <button
+                        class="filter-btn"
+                        @click="searchQuery = '/clear'"
+                    >
+                        Show /clear
+                    </button>
+                    <button
+                        class="filter-btn"
+                        @click="searchQuery = 'git'"
+                    >
+                        Show Git
+                    </button>
+                    <button
+                        class="filter-btn"
+                        @click="searchQuery = ''"
+                    >
+                        Clear Filter
+                    </button>
+                    <button
+                        class="filter-btn"
+                        style="background: #fee; border-color: #c33; color: #c33;"
+                        @click="confirmDeleteHistory"
+                    >
+                        🗑️ Delete History
+                    </button>
+                </div>
+            </div>
+
+            <div class="history-container">
+                <div v-if="paginatedHistory.length === 0" class="no-data">
+                    <p>No messages found matching "{{ searchQuery }}"</p>
+                </div>
+                <div
+                    v-for="item in paginatedHistory"
+                    :key="item.timestamp + item.sessionId"
+                    class="history-item"
+                >
+                    <div class="history-time">{{ formatDate(item.timestamp) }}</div>
+                    <div class="history-message">{{ item.display }}</div>
+                    <div class="history-meta">
+                        <span class="meta-item">📁 {{ item.project }}</span>
+                        <span class="meta-item">🔑 {{ item.sessionId.substring(0, 8) }}...</span>
+                    </div>
+                    <div style="margin-top: 10px; display: flex; gap: 8px; align-items: center; justify-content: flex-end;">
+                        <button class="resume-btn" @click="showConversation(item)">
+                            📖 Show Conversation
+                        </button>
+                        <button class="resume-btn" @click="copyResumeCommand(item)">
+                            📋 Copy Resume
+                        </button>
+                        <button class="resume-btn" @click="resumeSession(item)">
+                            🔄 Resume Session
+                        </button>
+                        <button 
+                            class="resume-btn" 
+                            style="background: linear-gradient(135deg, #f44336 0%, #da190b 100%);"
+                            @click="deleteHistoryItem(item)"
+                        >
+                            🗑️ Delete
+                        </button>
+                    </div>
+                </div>
+
+                <div class="pagination" v-if="totalPages > 1">
+                    <button
+                        class="page-btn"
+                        @click="currentPage--"
+                        :disabled="currentPage === 1"
+                    >
+                        Previous
+                    </button>
+                    <button
+                        v-for="page in visiblePages"
+                        :key="page"
+                        class="page-btn"
+                        :class="{ active: page === currentPage }"
+                        @click="currentPage = page"
+                    >
+                        {{ page }}
+                    </button>
+                    <button
+                        class="page-btn"
+                        @click="currentPage++"
+                        :disabled="currentPage === totalPages"
+                    >
+                        Next
+                    </button>
+                </div>
+            </div>
+        </div>
+        </div>
+
+        <!-- Conversation Modal -->
+        <div v-if="showingConversation" class="conversation-modal" @click.self="showingConversation = false">
+            <div class="conversation-content">
+                <div class="conversation-header">
+                    <div>
+                        <div class="conversation-title">📖 Conversation</div>
+                        <div class="conversation-meta">
+                            Session: {{ showingConversation.sessionId }} | 
+                            Project: {{ showingConversation.project }} | 
+                            {{ showingConversation.messages.length }} messages
+                        </div>
+                    </div>
+                    <button class="close-btn" @click="showingConversation = false">Close</button>
+                </div>
+                <div class="conversation-body">
+                    <div v-for="msg in showingConversation.messages" :key="msg.timestamp" class="conversation-item">
+                        <div class="conversation-time">{{ formatDate(msg.timestamp) }}</div>
+                        <div class="conversation-msg">{{ msg.display }}</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const { createApp } = Vue;
+
+        createApp({
+            data() {
+                return {
+                    historyData: [],
+                    searchQuery: '',
+                    sortOrder: 'desc',
+                    currentPage: 1,
+                    itemsPerPage: 20,
+                    loading: true,
+                    error: null,
+                    activeTab: 'terminal',
+                    terminalCommand: '',
+                    terminalHistory: [],
+                    commandExecuting: false,
+                    readmeCollapsed: false,
+                    readmeHtml: '<p style="color: #888;">Loading documentation...</p>',
+                    resumedSession: null,
+                    showingConversation: null
+                }
+            },
+            computed: {
+                filteredHistory() {
+                    let filtered = this.historyData;
+
+                    if (this.searchQuery) {
+                        filtered = filtered.filter(item =>
+                            item.display.toLowerCase().includes(this.searchQuery.toLowerCase())
+                        );
+                    }
+
+                    return filtered.sort((a, b) => {
+                        return this.sortOrder === 'desc'
+                            ? b.timestamp - a.timestamp
+                            : a.timestamp - b.timestamp;
+                    });
+                },
+                paginatedHistory() {
+                    const start = (this.currentPage - 1) * this.itemsPerPage;
+                    const end = start + this.itemsPerPage;
+                    return this.filteredHistory.slice(start, end);
+                },
+                totalPages() {
+                    return Math.ceil(this.filteredHistory.length / this.itemsPerPage);
+                },
+                visiblePages() {
+                    const pages = [];
+                    const start = Math.max(1, this.currentPage - 2);
+                    const end = Math.min(this.totalPages, this.currentPage + 2);
+
+                    for (let i = start; i <= end; i++) {
+                        pages.push(i);
+                    }
+                    return pages;
+                },
+                uniqueSessions() {
+                    return new Set(this.historyData.map(item => item.sessionId)).size;
+                },
+                uniqueProjects() {
+                    return new Set(this.historyData.map(item => item.project)).size;
+                },
+                dateRange() {
+                    if (this.historyData.length === 0) return '-';
+                    const timestamps = this.historyData.map(item => item.timestamp);
+                    const oldest = new Date(Math.min(...timestamps));
+                    const newest = new Date(Math.max(...timestamps));
+                    const days = Math.ceil((newest - oldest) / (1000 * 60 * 60 * 24));
+                    return `${days} days`;
+                }
+            },
+            methods: {
+                createStars() {
+                    const starsContainer = document.getElementById('stars');
+                    if (!starsContainer) return;
+                    
+                    const starCount = 100;
+                    for (let i = 0; i < starCount; i++) {
+                        const star = document.createElement('div');
+                        star.className = 'star';
+                        
+                        // Random position
+                        const x = Math.random() * 100;
+                        const y = Math.random() * 100;
+                        
+                        // Random size
+                        const size = Math.random() * 3 + 1;
+                        
+                        // Random twinkle duration
+                        const duration = Math.random() * 3 + 2;
+                        
+                        star.style.left = `${x}%`;
+                        star.style.top = `${y}%`;
+                        star.style.width = `${size}px`;
+                        star.style.height = `${size}px`;
+                        star.style.setProperty('--duration', `${duration}s`);
+                        star.style.opacity = Math.random();
+                        
+                        starsContainer.appendChild(star);
+                    }
+                },
+                async loadHistory() {
+                    this.loading = true;
+                    this.error = null;
+
+                    try {
+                        const response = await fetch('/api/history');
+                        const result = await response.json();
+
+                        if (result.success) {
+                            this.historyData = result.data;
+                            this.loading = false;
+                        } else {
+                            this.error = result.error || 'Failed to load history';
+                            this.loading = false;
+                        }
+                    } catch (e) {
+                        this.error = `Cannot connect to server: ${e.message}`;
+                        this.loading = false;
+                    }
+                },
+                formatDate(timestamp) {
+                    const date = new Date(timestamp);
+                    return date.toLocaleString('en-US', {
+                        year: 'numeric',
+                        month: 'short',
+                        day: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                        second: '2-digit'
+                    });
+                },
+                executeSessionCommand() {
+                    // If in session mode, auto-wrap the message with claude --resume
+                    if (this.resumedSession) {
+                        const userMessage = this.terminalCommand.trim();
+                        if (!userMessage) return;
+
+                        // Wrap the user's message in the claude --resume command
+                        const fullCommand = `claude --resume ${this.resumedSession.sessionId} "${userMessage}"`;
+
+                        // Clear input and execute
+                        this.terminalCommand = '';
+                        this.executeCommandDirect(fullCommand);
+                    } else {
+                        // Normal mode - execute as is
+                        this.executeCommand();
+                    }
+                },
+                async executeCommand() {
+                    if (!this.terminalCommand.trim() || this.commandExecuting) return;
+
+                    const command = this.terminalCommand.trim();
+                    this.terminalCommand = '';
+                    this.executeCommandDirect(command);
+                },
+                async executeCommandDirect(command) {
+                    if (!command || this.commandExecuting) return;
+
+                    // Add command to history with loading state
+                    const entry = {
+                        command: command,
+                        output: '',
+                        loading: true,
+                        error: false
+                    };
+                    this.terminalHistory.push(entry);
+                    this.commandExecuting = true;
+
+                    // Scroll to bottom
+                    this.$nextTick(() => {
+                        if (this.$refs.terminalOutput) {
+                            this.$refs.terminalOutput.scrollTop = this.$refs.terminalOutput.scrollHeight;
+                        }
+                    });
+
+                    try {
+                        const response = await fetch('/api/execute', {
+                            method: 'POST',
+                            headers: {
+                                'Content-Type': 'application/json'
+                            },
+                            body: JSON.stringify({ command: command })
+                        });
+
+                        const result = await response.json();
+
+                        if (result.success) {
+                            entry.output = result.output || '(No output)';
+                            entry.error = false;
+                        } else {
+                            entry.output = result.error || 'Unknown error occurred';
+                            entry.error = true;
+                        }
+                    } catch (e) {
+                        entry.output = `Error: ${e.message}`;
+                        entry.error = true;
+                    } finally {
+                        entry.loading = false;
+                        this.commandExecuting = false;
+
+                        // Scroll to bottom and refocus input
+                        this.$nextTick(() => {
+                            if (this.$refs.terminalOutput) {
+                                this.$refs.terminalOutput.scrollTop = this.$refs.terminalOutput.scrollHeight;
+                            }
+
+                            // Refocus the input field so user can continue typing
+                            const input = document.querySelector('.terminal-input');
+                            if (input) {
+                                input.focus();
+                            }
+                        });
+                    }
+                },
+                async loadReadme() {
+                    try {
+                        const response = await fetch('/api/readme');
+                        const result = await response.json();
+
+                        if (result.success) {
+                            this.readmeHtml = this.markdownToHtml(result.content);
+                        } else {
+                            this.readmeHtml = `<p style="color: #c33;">Error loading README: ${result.error}</p>`;
+                        }
+                    } catch (e) {
+                        this.readmeHtml = `<p style="color: #c33;">Cannot load README: ${e.message}</p>`;
+                    }
+                },
+                markdownToHtml(markdown) {
+                    let html = markdown;
+
+                    // Escape HTML
+                    const escapeHtml = (text) => {
+                        const div = document.createElement('div');
+                        div.textContent = text;
+                        return div.innerHTML;
+                    };
+
+                    // Headers
+                    html = html.replace(/^#### (.*$)/gim, '<h4>$1</h4>');
+                    html = html.replace(/^### (.*$)/gim, '<h3>$1</h3>');
+                    html = html.replace(/^## (.*$)/gim, '<h2>$1</h2>');
+                    html = html.replace(/^# (.*$)/gim, '<h1>$1</h1>');
+
+                    // Bold
+                    html = html.replace(/\*\*(.*?)\*\*/gim, '<strong>$1</strong>');
+
+                    // Italic
+                    html = html.replace(/\*(.*?)\*/gim, '<em>$1</em>');
+
+                    // Links
+                    html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/gim, '<a href="$2" target="_blank">$1</a>');
+
+                    // Code blocks
+                    html = html.replace(/```(\w+)?\n([\s\S]*?)```/gim, '<pre><code>$2</code></pre>');
+
+                    // Inline code
+                    html = html.replace(/`([^`]+)`/gim, '<code>$1</code>');
+
+                    // Horizontal rules
+                    html = html.replace(/^---$/gim, '<hr>');
+
+                    // Tables (simple version)
+                    const tableRegex = /\|(.+)\|\n\|[-:\s|]+\|\n((?:\|.+\|\n?)+)/gim;
+                    html = html.replace(tableRegex, (match, header, rows) => {
+                        const headers = header.split('|').filter(h => h.trim()).map(h => `<th>${h.trim()}</th>`).join('');
+                        const rowsHtml = rows.trim().split('\n').map(row => {
+                            const cells = row.split('|').filter(c => c.trim()).map(c => `<td>${c.trim()}</td>`).join('');
+                            return `<tr>${cells}</tr>`;
+                        }).join('');
+                        return `<table><thead><tr>${headers}</tr></thead><tbody>${rowsHtml}</tbody></table>`;
+                    });
+
+                    // Unordered lists
+                    html = html.replace(/^\- (.+)$/gim, '<li>$1</li>');
+                    html = html.replace(/(<li>.*<\/li>)/s, '<ul>$1</ul>');
+
+                    // Blockquotes
+                    html = html.replace(/^> (.+)$/gim, '<blockquote>$1</blockquote>');
+
+                    // Line breaks
+                    html = html.replace(/\n\n/g, '</p><p>');
+                    html = '<p>' + html + '</p>';
+
+                    // Clean up extra p tags around block elements
+                    html = html.replace(/<p><h/g, '<h');
+                    html = html.replace(/<\/h([1-6])><\/p>/g, '</h$1>');
+                    html = html.replace(/<p><pre/g, '<pre');
+                    html = html.replace(/<\/pre><\/p>/g, '</pre>');
+                    html = html.replace(/<p><ul/g, '<ul');
+                    html = html.replace(/<\/ul><\/p>/g, '</ul>');
+                    html = html.replace(/<p><table/g, '<table');
+                    html = html.replace(/<\/table><\/p>/g, '</table>');
+                    html = html.replace(/<p><hr><\/p>/g, '<hr>');
+                    html = html.replace(/<p><blockquote/g, '<blockquote');
+                    html = html.replace(/<\/blockquote><\/p>/g, '</blockquote>');
+
+                    return html;
+                },
+                resumeSession(item) {
+                    // Store the resumed session info
+                    this.resumedSession = item;
+
+                    // Switch to terminal tab
+                    this.activeTab = 'terminal';
+
+                    // Clear the input - session mode will auto-wrap messages
+                    this.terminalCommand = '';
+
+                    // Focus on input after a short delay
+                    this.$nextTick(() => {
+                        setTimeout(() => {
+                            const input = document.querySelector('.terminal-input');
+                            if (input) {
+                                input.focus();
+                            }
+                        }, 100);
+                    });
+                },
+                clearResumedSession() {
+                    this.resumedSession = null;
+                    this.terminalCommand = '';
+                },
+                clearTerminal() {
+                    this.terminalHistory = [];
+                },
+                async confirmDeleteHistory() {
+                    if (!confirm('Are you sure you want to delete your Claude Code history? This action cannot be undone!')) {
+                        return;
+                    }
+                    
+                    try {
+                        const response = await fetch('/api/clear-history', {
+                            method: 'POST'
+                        });
+                        const result = await response.json();
+                        
+                        if (result.success) {
+                            this.historyData = [];
+                            alert('History deleted successfully!');
+                        } else {
+                            alert('Error deleting history: ' + (result.error || 'Unknown error'));
+                        }
+                    } catch (e) {
+                        alert('Failed to delete history: ' + e.message);
+                    }
+                },
+                async deleteHistoryItem(item) {
+                    if (!confirm('Delete this conversation?')) return;
+                    
+                    try {
+                        const response = await fetch('/api/delete-history-item', {
+                            method: 'POST',
+                            headers: { 'Content-Type': 'application/json' },
+                            body: JSON.stringify({ timestamp: item.timestamp, sessionId: item.sessionId })
+                        });
+                        const result = await response.json();
+                        
+                        if (result.success) {
+                            this.historyData = this.historyData.filter(
+                                h => !(h.timestamp === item.timestamp && h.sessionId === item.sessionId)
+                            );
+                            this.currentPage = 1;
+                        } else {
+                            alert('Error: ' + (result.error || 'Unknown error'));
+                        }
+                    } catch (e) {
+                        alert('Failed to delete: ' + e.message);
+                    }
+                },
+                showConversation(item) {
+                    const sessionMessages = this.historyData.filter(
+                        h => h.sessionId === item.sessionId
+                    ).sort((a, b) => a.timestamp - b.timestamp);
+                    
+                    this.showingConversation = {
+                        sessionId: item.sessionId,
+                        project: item.project,
+                        messages: sessionMessages
+                    };
+                },
+                copyResumeCommand(item) {
+                    const command = `claude --resume ${item.sessionId}`;
+                    navigator.clipboard.writeText(command).then(() => {
+                        // Show toast notification
+                        this.showToast('Copied: ' + command);
+                    }).catch(() => {
+                        const textarea = document.createElement('textarea');
+                        textarea.value = command;
+                        document.body.appendChild(textarea);
+                        textarea.select();
+                        document.execCommand('copy');
+                        document.body.removeChild(textarea);
+                        this.showToast('Copied: ' + command);
+                    });
+                },
+                showToast(message) {
+                    const toast = document.createElement('div');
+                    toast.style.cssText = `
+                        position: fixed;
+                        bottom: 20px;
+                        right: 20px;
+                        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                        color: white;
+                        padding: 15px 25px;
+                        border-radius: 8px;
+                        box-shadow: 0 5px 20px rgba(0, 0, 0, 0.3);
+                        z-index: 2000;
+                        font-size: 14px;
+                        animation: slideIn 0.3s ease-out;
+                        max-width: 300px;
+                        word-break: break-all;
+                    `;
+                    toast.textContent = message;
+                    document.body.appendChild(toast);
+                    setTimeout(() => {
+                        toast.style.animation = 'slideOut 0.3s ease-out';
+                        setTimeout(() => toast.remove(), 300);
+                    }, 2500);
+                },
+                async loadHistory() {
+                    this.loading = true;
+                    this.error = null;
+
+                    try {
+                        const response = await fetch('/api/history');
+                        const result = await response.json();
+
+                        if (result.success) {
+                            this.historyData = result.data;
+                            this.loading = false;
+                        } else {
+                            this.error = result.error || 'Failed to load history';
+                            this.loading = false;
+                        }
+                    } catch (e) {
+                        this.error = `Cannot connect to server: ${e.message}`;
+                        this.loading = false;
+                    }
+                },
+                async loadReadme() {
+                    try {
+                        const response = await fetch('/api/readme');
+                        const result = await response.json();
+
+                        if (result.success) {
+                            this.readmeHtml = this.markdownToHtml(result.content);
+                        } else {
+                            this.readmeHtml = `<p style="color: #c33;">Error loading README: ${result.error}</p>`;
+                        }
+                    } catch (e) {
+                        this.readmeHtml = `<p style="color: #c33;">Cannot load README: ${e.message}</p>`;
+                    }
+                }
+            },
+            mounted() {
+                this.createStars();
+                this.loadHistory();
+                this.loadReadme();
+            },
+            watch: {
+                searchQuery() {
+                    this.currentPage = 1;
+                }
+            }
+        }).mount('#app');
+    </script>
+</body>
+</html>
