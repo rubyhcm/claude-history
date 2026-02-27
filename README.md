@@ -1,6 +1,8 @@
 # Claude Code History Viewer & Terminal
 
 ```bash
+lsof -ti:1111 | xargs -r kill -9
+
 pkill -f "python3.*server.py"
 
 python3 server.py
